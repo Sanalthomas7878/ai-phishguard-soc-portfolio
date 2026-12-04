@@ -1,5 +1,6 @@
 const statusBadge = document.getElementById("statusBadge");
 const targetUrlEl = document.getElementById("targetUrl");
+const threatCategoryEl = document.getElementById("threatCategory");
 const riskScoreEl = document.getElementById("riskScore");
 const scoreBarEl = document.getElementById("scoreBar");
 const mitreTagEl = document.getElementById("mitreTag");
@@ -7,9 +8,24 @@ const reasonsListEl = document.getElementById("reasonsList");
 const signalsGridEl = document.getElementById("signalsGrid");
 const rescanBtn = document.getElementById("rescanBtn");
 
+const modMlStatus = document.getElementById("modMlStatus");
+const modClickfixStatus = document.getElementById("modClickfixStatus");
+const modDlpStatus = document.getElementById("modDlpStatus");
+
+function setModulePill(el, state) {
+  const normalized = String(state || "ACTIVE").toUpperCase();
+  el.textContent = normalized;
+  el.className =
+    normalized === "ALERT" || normalized === "BLOCKED"
+      ? "module-pill pill-alert"
+      : "module-pill pill-active";
+}
+
 function renderError(message) {
   statusBadge.textContent = "Offline";
   statusBadge.className = "status-badge status-neutral";
+  threatCategoryEl.textContent = "UNAVAILABLE";
+  threatCategoryEl.className = "category-box";
   reasonsListEl.replaceChildren();
   const li = document.createElement("li");
   li.textContent = message;
@@ -22,8 +38,37 @@ function renderAnalysis(analysis) {
   riskScoreEl.textContent = `${score} / 100`;
   scoreBarEl.style.width = `${Math.max(0, Math.min(score, 100))}%`;
 
-  if (analysis.is_phishing) {
-    statusBadge.textContent = "Phishing";
+  const category =
+    analysis.threat_category ||
+    (analysis.is_phishing ? "PHISHING_URL_DOM" : "NONE");
+  const isThreat = Boolean(analysis.is_phishing || analysis.is_threat || category !== "NONE");
+
+  threatCategoryEl.textContent = category;
+  threatCategoryEl.className = isThreat ? "category-box category-threat" : "category-box";
+
+  const modules = analysis.activeModules || {};
+  setModulePill(
+    modMlStatus,
+    modules.mlPhishing || (category === "PHISHING_URL_DOM" ? "ALERT" : "ACTIVE")
+  );
+  setModulePill(
+    modClickfixStatus,
+    modules.clickfixShield ||
+      (category === "CLICKFIX_CLIPBOARD_HIJACK" ? "BLOCKED" : "ACTIVE")
+  );
+  setModulePill(
+    modDlpStatus,
+    modules.genaiDlpGuard ||
+      (category === "GENAI_DLP_SECRET_LEAK" ? "BLOCKED" : "ACTIVE")
+  );
+
+  if (isThreat) {
+    statusBadge.textContent =
+      category === "CLICKFIX_CLIPBOARD_HIJACK"
+        ? "ClickFix"
+        : category === "GENAI_DLP_SECRET_LEAK"
+          ? "DLP Block"
+          : "Phishing";
     statusBadge.className = "status-badge status-phish";
     scoreBarEl.style.background = "#ef4444";
   } else {
@@ -55,6 +100,12 @@ function renderAnalysis(analysis) {
     `Hidden iframes: ${ind.hiddenIframes ?? 0}`,
     `Urgency hits: ${ind.urgencyHits ?? 0}`,
   ];
+  if (Array.isArray(ind.matchedSignatures) && ind.matchedSignatures.length > 0) {
+    items.push(`ClickFix sigs: ${ind.matchedSignatures.join(", ")}`);
+  }
+  if (Array.isArray(ind.secretTypes) && ind.secretTypes.length > 0) {
+    items.push(`DLP types: ${ind.secretTypes.join(", ")}`);
+  }
   for (const text of items) {
     const div = document.createElement("div");
     div.textContent = text;
@@ -83,7 +134,6 @@ function triggerScanForTab(tab) {
       return;
     }
 
-    // Fallback for pages where content script cannot attach (e.g. chrome:// or pre-reload tabs).
     chrome.runtime.sendMessage(
       {
         type: "ANALYZE_URL_FALLBACK",
@@ -127,4 +177,3 @@ rescanBtn.addEventListener("click", async () => {
 });
 
 initPopup();
-

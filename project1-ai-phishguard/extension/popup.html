@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI PhishGuard</title>
+    <title>AI PhishGuard v2.0</title>
     <style>
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        width: 360px;
+        width: 380px;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         background: #0f172a;
         color: #f8fafc;
@@ -23,9 +23,17 @@
         margin-bottom: 12px;
       }
       .brand {
-        font-size: 16px;
+        font-size: 15px;
         font-weight: 700;
         letter-spacing: 0.02em;
+      }
+      .version-tag {
+        font-size: 10px;
+        color: #93c5fd;
+        background: #1e3a8a;
+        padding: 2px 6px;
+        border-radius: 6px;
+        margin-left: 6px;
       }
       .status-badge {
         font-size: 11px;
@@ -54,10 +62,10 @@
         border: 1px solid #334155;
         border-radius: 10px;
         padding: 12px;
-        margin-bottom: 12px;
+        margin-bottom: 10px;
       }
       .label {
-        font-size: 11px;
+        font-size: 10px;
         text-transform: uppercase;
         letter-spacing: 0.06em;
         color: #94a3b8;
@@ -68,6 +76,50 @@
         color: #e2e8f0;
         word-break: break-all;
       }
+      .modules-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .module-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        background: #0f172a;
+        padding: 6px 9px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+      }
+      .module-pill {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .pill-active {
+        background: #14532d;
+        color: #86efac;
+      }
+      .pill-alert {
+        background: #7f1d1d;
+        color: #fecaca;
+      }
+      .category-box {
+        font-size: 12px;
+        font-weight: 700;
+        color: #e2e8f0;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: #0f172a;
+        border: 1px solid #334155;
+        display: inline-block;
+      }
+      .category-threat {
+        color: #fecaca;
+        background: #450a0a;
+        border-color: #ef4444;
+      }
       .score-row {
         display: flex;
         align-items: baseline;
@@ -75,7 +127,7 @@
         margin-bottom: 6px;
       }
       .score-val {
-        font-size: 24px;
+        font-size: 22px;
         font-weight: 800;
       }
       .bar-bg {
@@ -131,13 +183,37 @@
   </head>
   <body>
     <div class="header">
-      <div class="brand">AI PhishGuard</div>
+      <div class="brand">
+        AI PhishGuard <span class="version-tag">v2.0</span>
+      </div>
       <div id="statusBadge" class="status-badge status-neutral">Scanning</div>
+    </div>
+
+    <div class="card">
+      <div class="label">Active Defense Modules</div>
+      <div class="modules-list">
+        <div class="module-row">
+          <span>ML Phishing Engine</span>
+          <span id="modMlStatus" class="module-pill pill-active">ACTIVE</span>
+        </div>
+        <div class="module-row">
+          <span>ClickFix Clipboard Shield</span>
+          <span id="modClickfixStatus" class="module-pill pill-active">ACTIVE</span>
+        </div>
+        <div class="module-row">
+          <span>GenAI DLP Guard</span>
+          <span id="modDlpStatus" class="module-pill pill-active">ACTIVE</span>
+        </div>
+      </div>
     </div>
 
     <div class="card">
       <div class="label">Active Target</div>
       <div id="targetUrl" class="url-text">Loading active tab...</div>
+      <div style="margin-top: 8px">
+        <div class="label">Detected Threat Category</div>
+        <div id="threatCategory" class="category-box">NONE</div>
+      </div>
     </div>
 
     <div class="card">
@@ -155,7 +231,7 @@
     </div>
 
     <div class="card">
-      <div class="label">Explainable AI Reasons</div>
+      <div class="label">Explainable AI &amp; Sensor Reasons</div>
       <ul id="reasonsList" class="reasons">
         <li>Waiting for scan results...</li>
       </ul>
@@ -175,4 +251,3 @@
     <script src="popup.js"></script>
   </body>
 </html>
-

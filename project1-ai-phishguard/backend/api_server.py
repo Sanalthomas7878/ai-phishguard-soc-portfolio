@@ -1,10 +1,13 @@
-"""FastAPI inference server for AI PhishGuard.
+"""FastAPI inference and multi-vector threat telemetry server for AI PhishGuard v2.0.
 
 Loads the trained scikit-learn pipelines (url_model.joblib and model.joblib)
 and model_metadata.json to ensure exact feature ordering and label encoding
-(0 = phishing, 1 = legitimate). Combines ML phishing probability with DOM
-credential-harvesting heuristics and corporate domain allowlisting, and logs
-confirmed phishing detections to shared_logs/threat_logs.json.
+(0 = phishing, 1 = legitimate). Supports three threat telemetry vectors:
+- PHISHING_URL_DOM (T1566.002 - Spearphishing Link)
+- CLICKFIX_CLIPBOARD_HIJACK (T1204.002 - Malicious File / User Execution)
+- GENAI_DLP_SECRET_LEAK (T1567 - Exfiltration Over Web Service)
+
+Confirmed threats are logged cleanly to shared_logs/threat_logs.json.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import joblib
@@ -31,8 +34,31 @@ URL_MODEL_PATH = BACKEND_DIR / "url_model.joblib"
 FULL_MODEL_PATH = BACKEND_DIR / "model.joblib"
 METADATA_PATH = BACKEND_DIR / "model_metadata.json"
 
-MITRE_TECHNIQUE = "T1566.002 - Spearphishing Link"
 PHISHING_THRESHOLD = 65
+
+ThreatCategory = Literal[
+    "PHISHING_URL_DOM",
+    "CLICKFIX_CLIPBOARD_HIJACK",
+    "GENAI_DLP_SECRET_LEAK",
+]
+
+THREAT_MITRE_MAP: dict[str, tuple[str, str]] = {
+    "PHISHING_URL_DOM": ("T1566.002", "T1566.002 - Spearphishing Link"),
+    "CLICKFIX_CLIPBOARD_HIJACK": (
+        "T1204.002",
+        "T1204.002 - User Execution: Malicious File",
+    ),
+    "GENAI_DLP_SECRET_LEAK": (
+        "T1567",
+        "T1567 - Exfiltration Over Web Service",
+    ),
+}
+
+DEFAULT_CATEGORY_RISK: dict[str, int] = {
+    "PHISHING_URL_DOM": 80,
+    "CLICKFIX_CLIPBOARD_HIJACK": 95,
+    "GENAI_DLP_SECRET_LEAK": 90,
+}
 
 CORPORATE_WHITELIST = (
     "google.com",
@@ -60,11 +86,18 @@ SUSPICIOUS_URL_TOKENS = (
     "evil",
 )
 
+RAW_SECRET_SCRUB_PATTERNS = (
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bghp_[A-Za-z0-9]{36}\b"),
+    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+)
+
 _LOG_LOCK = threading.Lock()
 
 
 class AnalyzeRequest(BaseModel):
-    """Payload submitted by the browser extension or API clients."""
+    """Payload submitted by the browser extension or API clients for URL/DOM analysis."""
 
     url: str = Field(..., min_length=1, description="Target URL to analyze.")
     hasPasswordField: bool = Field(
@@ -95,12 +128,55 @@ class AnalyzeResponse(BaseModel):
     domain: str
     risk_score: int
     is_phishing: bool
+    threat_category: str
     ml_phishing_probability: float
     model_used: str
     whitelisted: bool
+    mitre_id: str
     mitre_technique: str
     reasons: list[str]
     indicators: dict[str, Any]
+
+
+class TelemetryEventRequest(BaseModel):
+    """Multi-vector browser threat telemetry event payload."""
+
+    threat_category: ThreatCategory
+    url: str = Field(..., min_length=1, description="Page URL where event occurred.")
+    domain: str | None = Field(
+        default=None, description="Optional hostname; derived from url if omitted."
+    )
+    risk_score: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Optional 0-100 risk score override.",
+    )
+    reasons: list[str] = Field(
+        default_factory=list,
+        description="Human-readable explainable detection reasons.",
+    )
+    indicators: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Structured telemetry metadata (secrets must be pre-masked).",
+    )
+
+
+class TelemetryEventResponse(BaseModel):
+    """Response returned after ingesting and logging a telemetry event."""
+
+    status: str
+    threat_category: ThreatCategory
+    url: str
+    domain: str
+    risk_score: int
+    is_phishing: bool
+    is_threat: bool
+    mitre_id: str
+    mitre_technique: str
+    reasons: list[str]
+    indicators: dict[str, Any]
+    timestamp: str
 
 
 def _load_artifacts() -> dict[str, Any]:
@@ -237,21 +313,48 @@ def _phishing_probability(pipeline: Any, feature_frame: pd.DataFrame) -> float:
     return float(probs[phish_idx])
 
 
+def _scrub_secrets(value: Any) -> Any:
+    """Defense-in-depth scrub ensuring raw secrets are never persisted in logs."""
+    if isinstance(value, str):
+        scrubbed = value
+        for pattern in RAW_SECRET_SCRUB_PATTERNS:
+            scrubbed = pattern.sub(
+                lambda m: (
+                    m.group(0)[:4] + "****" + m.group(0)[-4:]
+                    if len(m.group(0)) > 8
+                    else "****"
+                ),
+                scrubbed,
+            )
+        return scrubbed
+    if isinstance(value, list):
+        return [_scrub_secrets(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _scrub_secrets(v) for k, v in value.items()}
+    return value
+
+
+def _read_threat_logs() -> list[dict[str, Any]]:
+    """Read existing JSON array from shared_logs/threat_logs.json."""
+    if not THREAT_LOG_PATH.exists():
+        return []
+    raw = THREAT_LOG_PATH.read_text(encoding="utf-8").strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
 def _append_threat_log(alert: dict[str, Any]) -> None:
-    """Thread-safely append a phishing alert to shared_logs/threat_logs.json."""
+    """Thread-safely append a scrubbed threat alert to shared_logs/threat_logs.json."""
     THREAT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    sanitized_alert = _scrub_secrets(alert)
     with _LOG_LOCK:
-        existing: list[dict[str, Any]] = []
-        if THREAT_LOG_PATH.exists():
-            raw = THREAT_LOG_PATH.read_text(encoding="utf-8").strip()
-            if raw:
-                try:
-                    parsed = json.loads(raw)
-                    if isinstance(parsed, list):
-                        existing = parsed
-                except json.JSONDecodeError:
-                    existing = []
-        existing.append(alert)
+        existing = _read_threat_logs()
+        existing.append(sanitized_alert)
         THREAT_LOG_PATH.write_text(json.dumps(existing, indent=2), encoding="utf-8")
 
 
@@ -259,6 +362,7 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
     """Score URL + DOM signals by fusing ML probability and credential-harvesting rules."""
     scheme, domain = extract_domain(req.url)
     whitelisted = is_whitelisted_domain(domain)
+    mitre_id, mitre_technique = THREAT_MITRE_MAP["PHISHING_URL_DOM"]
 
     lexical_map = extract_url_lexical_features(req.url)
     url_cols: list[str] = ARTIFACTS["url_features"]
@@ -279,7 +383,6 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
 
     reasons: list[str] = []
 
-    # Trusted corporate allowlist unless an external form action indicates tampering.
     if whitelisted and not req.externalFormAction:
         reasons.append(f"Domain '{domain}' is on the trusted corporate whitelist.")
         return AnalyzeResponse(
@@ -287,10 +390,12 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
             domain=domain,
             risk_score=min(int(round(ml_phish_prob * 10)), 10),
             is_phishing=False,
+            threat_category="NONE",
             ml_phishing_probability=round(ml_phish_prob, 4),
             model_used=model_used,
             whitelisted=True,
-            mitre_technique=MITRE_TECHNIQUE,
+            mitre_id=mitre_id,
+            mitre_technique=mitre_technique,
             reasons=reasons,
             indicators={
                 "hasPasswordField": req.hasPasswordField,
@@ -303,8 +408,6 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
             },
         )
 
-    # Combine ML probability (0-50 pts for URL-only; 0-75 pts when full DOM features supplied)
-    # with explicit credential-harvesting and URL heuristic rules.
     ml_weight = 75.0 if model_used == "model.joblib" else 50.0
     score = ml_phish_prob * ml_weight
     if ml_phish_prob >= 0.70:
@@ -319,7 +422,9 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
         )
 
     if req.hasPasswordField:
-        pwd_points = 20.0 if (not lexical_map["IsHTTPS"] or req.externalFormAction) else 12.0
+        pwd_points = (
+            20.0 if (not lexical_map["IsHTTPS"] or req.externalFormAction) else 12.0
+        )
         score += pwd_points
         reasons.append("Password input field detected on an untrusted or unverified page.")
 
@@ -357,6 +462,7 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
 
     risk_score = max(0, min(int(round(score)), 100))
     is_phishing = risk_score >= PHISHING_THRESHOLD
+    threat_category = "PHISHING_URL_DOM" if is_phishing else "NONE"
 
     if not reasons:
         reasons.append("No high-risk phishing or credential-harvesting indicators observed.")
@@ -378,10 +484,12 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
         _append_threat_log(
             {
                 "timestamp": datetime.now(timezone.utc).isoformat(),
+                "threat_category": "PHISHING_URL_DOM",
                 "url": req.url,
                 "domain": domain,
                 "risk_score": risk_score,
-                "mitre_technique": MITRE_TECHNIQUE,
+                "mitre_id": mitre_id,
+                "mitre_technique": mitre_technique,
                 "indicators": indicators,
             }
         )
@@ -391,19 +499,72 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
         domain=domain,
         risk_score=risk_score,
         is_phishing=is_phishing,
+        threat_category=threat_category,
         ml_phishing_probability=round(ml_phish_prob, 4),
         model_used=model_used,
         whitelisted=whitelisted,
-        mitre_technique=MITRE_TECHNIQUE,
+        mitre_id=mitre_id,
+        mitre_technique=mitre_technique,
         reasons=reasons,
         indicators=indicators,
     )
 
 
+def record_telemetry_event(event: TelemetryEventRequest) -> TelemetryEventResponse:
+    """Normalize, enrich with MITRE ATT&CK metadata, and persist a multi-vector alert."""
+    _, parsed_domain = extract_domain(event.url)
+    domain = (event.domain or parsed_domain or "unknown").lower()
+    mitre_id, mitre_technique = THREAT_MITRE_MAP[event.threat_category]
+    risk_score = (
+        event.risk_score
+        if event.risk_score is not None
+        else DEFAULT_CATEGORY_RISK[event.threat_category]
+    )
+    timestamp = datetime.now(timezone.utc).isoformat()
+    scrubbed_reasons = _scrub_secrets(event.reasons) or [
+        f"Blocked {event.threat_category} threat event ({mitre_technique})."
+    ]
+    scrubbed_indicators = _scrub_secrets(event.indicators)
+
+    _append_threat_log(
+        {
+            "timestamp": timestamp,
+            "threat_category": event.threat_category,
+            "url": event.url,
+            "domain": domain,
+            "risk_score": risk_score,
+            "mitre_id": mitre_id,
+            "mitre_technique": mitre_technique,
+            "indicators": {
+                **scrubbed_indicators,
+                "reasons": scrubbed_reasons,
+            },
+        }
+    )
+
+    return TelemetryEventResponse(
+        status="logged",
+        threat_category=event.threat_category,
+        url=event.url,
+        domain=domain,
+        risk_score=risk_score,
+        is_phishing=True,
+        is_threat=True,
+        mitre_id=mitre_id,
+        mitre_technique=mitre_technique,
+        reasons=scrubbed_reasons,
+        indicators=scrubbed_indicators,
+        timestamp=timestamp,
+    )
+
+
 app = FastAPI(
-    title="AI PhishGuard Inference API",
-    version="1.0.0",
-    description="Real-time phishing URL & DOM credential-harvesting detection API.",
+    title="AI PhishGuard v2.0 Inference & Telemetry API",
+    version="2.0.0",
+    description=(
+        "Multi-vector browser threat detection API covering ML phishing URL/DOM analysis, "
+        "ClickFix clipboard hijack defense, and GenAI DLP secret protection."
+    ),
 )
 
 app.add_middleware(
@@ -417,9 +578,15 @@ app.add_middleware(
 
 @app.get("/health")
 def health_check() -> dict[str, Any]:
-    """Return service readiness and loaded model metadata."""
+    """Return service readiness, version, and active defense engines."""
     return {
         "status": "ok",
+        "version": "2.0.0",
+        "active_engines": [
+            "PHISHING_URL_DOM",
+            "CLICKFIX_CLIPBOARD_HIJACK",
+            "GENAI_DLP_SECRET_LEAK",
+        ],
         "url_model_features": len(ARTIFACTS["url_features"]),
         "full_model_loaded": ARTIFACTS["full_model"] is not None,
         "full_model_features": len(ARTIFACTS["full_features"]),
@@ -433,8 +600,22 @@ def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
     return score_request(payload)
 
 
+@app.post("/telemetry", response_model=TelemetryEventResponse)
+def ingest_telemetry(payload: TelemetryEventRequest) -> TelemetryEventResponse:
+    """Ingest and log multi-vector browser threat telemetry events."""
+    return record_telemetry_event(payload)
+
+
+@app.get("/logs")
+def get_threat_logs(limit: int = 50) -> dict[str, Any]:
+    """Return recent threat log entries from shared_logs/threat_logs.json."""
+    with _LOG_LOCK:
+        logs = _read_threat_logs()
+    bounded = logs[-max(1, min(limit, 500)) :]
+    return {"count": len(logs), "recent": list(reversed(bounded))}
+
+
 if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run("api_server:app", host="127.0.0.1", port=8000, reload=False)
-

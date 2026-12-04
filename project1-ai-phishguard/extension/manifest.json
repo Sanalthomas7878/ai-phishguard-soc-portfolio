@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "AI PhishGuard",
-  "version": "1.0.0",
-  "description": "Real-time AI phishing URL and DOM credential-harvesting protector with MITRE ATT&CK telemetry.",
+  "name": "AI PhishGuard v2.0",
+  "version": "2.0.0",
+  "description": "Multi-Vector Browser Threat & GenAI DLP Sensor: ML Phishing Engine, ClickFix Clipboard Shield, and GenAI Secret Guard.",
   "permissions": [
     "activeTab",
     "storage",
@@ -21,6 +21,16 @@
         "<all_urls>"
       ],
       "js": [
+        "main_world_hook.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
         "content.js"
       ],
       "run_at": "document_idle"
@@ -28,7 +38,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "AI PhishGuard"
+    "default_title": "AI PhishGuard v2.0"
   }
 }
-

@@ -55,5 +55,107 @@
         "Insecure or local transport scheme detected (file://)."
       ]
     }
+  },
+  {
+    "timestamp": "2026-12-04T09:54:15.885398+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "http://evil-harvester.example.com/steal",
+    "domain": "evil-harvester.example.com",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": true,
+      "externalFormAction": true,
+      "hiddenIframes": 1,
+      "urgencyHits": 4,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [
+        "steal",
+        "harvest",
+        "evil"
+      ],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Form submits credentials/data to an external domain (credential harvesting indicator).",
+        "Password input field detected on an untrusted or unverified page.",
+        "Detected 1 hidden iframe(s) commonly used for stealth tracking or overlay attacks.",
+        "Detected 4 social-engineering urgency phrase(s) pressuring immediate action.",
+        "Insecure or local transport scheme detected (http://).",
+        "Untrusted URL contains high-risk credential/brand keywords: steal, harvest, evil."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T09:54:15.887985+00:00",
+    "threat_category": "CLICKFIX_CLIPBOARD_HIJACK",
+    "url": "file:///Users/sanalthomas/Desktop/soc-portfolio/project1-ai-phishguard/test_clickfix_dlp.html",
+    "domain": "local-file",
+    "risk_score": 95,
+    "mitre_id": "T1204.002",
+    "mitre_technique": "T1204.002 - User Execution: Malicious File",
+    "indicators": {
+      "matchedSignatures": [
+        "powershell",
+        "curl",
+        "IEX"
+      ],
+      "clipboardOverwrittenWith": "BLOCKED BY AI PHISHGUARD",
+      "reasons": [
+        "Blocked ClickFix powershell + curl clipboard hijack payload."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T09:54:15.889589+00:00",
+    "threat_category": "GENAI_DLP_SECRET_LEAK",
+    "url": "https://chatgpt.com/",
+    "domain": "chatgpt.com",
+    "risk_score": 90,
+    "mitre_id": "T1567",
+    "mitre_technique": "T1567 - Exfiltration Over Web Service",
+    "indicators": {
+      "secretTypes": [
+        "AWS Access Key"
+      ],
+      "maskedSamples": [
+        "AKIA************MPLE"
+      ],
+      "isAiChatSite": true,
+      "reasons": [
+        "Blocked paste of AWS Access Key (AKIA************MPLE) on public AI chat site."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T09:55:56.023296+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "file:///Users/sanalthomas/Desktop/soc-portfolio/project1-ai-phishguard/test_phishing.html",
+    "domain": "local-file",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": true,
+      "externalFormAction": true,
+      "hiddenIframes": 1,
+      "urgencyHits": 12,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Form submits credentials/data to an external domain (credential harvesting indicator).",
+        "Password input field detected on an untrusted or unverified page.",
+        "Detected 1 hidden iframe(s) commonly used for stealth tracking or overlay attacks.",
+        "Detected 12 social-engineering urgency phrase(s) pressuring immediate action.",
+        "Insecure or local transport scheme detected (file://)."
+      ]
+    }
   }
 ]
