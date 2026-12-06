@@ -1,24 +1,31 @@
-"""Training and evaluation pipeline for PhishGuard using the PhiUSIIL dataset.
+"""Training and evaluation pipeline for PhishGuard using PhiUSIIL + Tranco Top 100K.
 
 Trains and compares multiple binary classifiers (Logistic Regression baseline,
 Random Forest, and HistGradientBoosting) using domain-grouped splits to prevent
-data leakage across URLs sharing the same domain. Excludes raw identifiers and
-target-leaked features (such as URLSimilarityIndex).
+data leakage across URLs sharing the same domain:
+1. Full-feature track (`model.joblib`): 49 non-leaked PhiUSIIL numeric features
+   (excludes identifiers and target-leaked URLSimilarityIndex).
+2. URL-lexical track (`url_model.joblib`): 19 URL-lexical features computed via
+   a unified Python extractor (`extract_url_lexical_features`), using Tranco
+   Top 100,000 genuine domains (with realistic root, www, subdomain, and path
+   variations) as the legitimate class (1) against PhiUSIIL phishing URLs (0).
 
 Artifacts written to the backend directory:
-- model.joblib: Best full-feature pipeline (49 URL + page/DOM numeric features).
-- url_model.joblib: Best URL-only lexical pipeline (19 URL-derived features).
-- model_metadata.json: Dataset summary, CV comparisons, holdout test metrics,
-  confusion matrices, and top feature importances.
+- model.joblib
+- url_model.joblib
+- model_metadata.json
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
+import re
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import joblib
 import numpy as np
@@ -39,20 +46,16 @@ from sklearn.metrics import (
 from sklearn.model_selection import GroupShuffleSplit, StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from tranco import Tranco
 
 RANDOM_STATE = 42
 TARGET_COL = "label"
 GROUP_COL = "Domain"
 DEDUP_COL = "URL"
 
-# Raw string / identifier columns not suitable as direct tabular features.
 IDENTIFIER_COLS = ("FILENAME", "URL", "Domain", "TLD", "Title")
-
-# URLSimilarityIndex is 100.0 for 100% of legitimate rows in PhiUSIIL,
-# representing a dataset-construction target leak.
 LEAKAGE_COLS = ("URLSimilarityIndex",)
 
-# Purely URL-lexical numeric features present in the PhiUSIIL schema.
 URL_LEXICAL_COLS = [
     "URLLength",
     "DomainLength",
@@ -77,6 +80,136 @@ URL_LEXICAL_COLS = [
 
 LABEL_MAPPING = {"0": "phishing", "1": "legitimate"}
 
+# Fallback genuine domains used only if Tranco cache/network fetch is unavailable.
+FALLBACK_GENUINE_DOMAINS = [
+    "google.com",
+    "youtube.com",
+    "github.com",
+    "microsoft.com",
+    "linkedin.com",
+    "apple.com",
+    "amazon.com",
+    "amazon.in",
+    "wikipedia.org",
+    "cloudflare.com",
+    "python.org",
+    "stackoverflow.com",
+    "paypal.com",
+    "hdfcbank.com",
+    "icicibank.com",
+    "sbi.co.in",
+    "onlinesbi.sbi",
+    "axisbank.com",
+    "kotak.com",
+    "flipkart.com",
+    "razorpay.com",
+    "zoho.com",
+    "freshworks.com",
+    "mozilla.org",
+    "ubuntu.com",
+    "reddit.com",
+    "netflix.com",
+    "openai.com",
+    "anthropic.com",
+]
+
+LEGIT_PATH_TEMPLATES = (
+    "https://{d}",
+    "https://www.{d}",
+    "https://www.{d}/about",
+    "https://{d}/login",
+    "https://docs.{d}/getting-started",
+    "https://docs.{d}/3/library/json.html",
+    "https://app.{d}/dashboard",
+    "https://m.{d}/watch?v=overview",
+    "https://www.{d}/products/overview",
+    "https://{d}/search?q=docs&page=2",
+    "https://{d}/blog/posts/intro-guide",
+    "https://{d}/en-us/support/articles/1042",
+    "https://portal.{d}/account/settings",
+    "https://{d}/menu",
+)
+
+
+def extract_url_lexical_features(url: str) -> dict[str, float]:
+    """Extract the 19 URL_LEXICAL_COLS features deterministically from any URL."""
+    s = str(url).strip()
+    parsed = urlparse(s if "://" in s else f"http://{s}")
+    host = (parsed.hostname or "").lower()
+    scheme = (parsed.scheme or "").lower()
+
+    body = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", "", s)
+    body_no_www = re.sub(r"^www\.", "", body, flags=re.IGNORECASE)
+
+    url_len = max(len(s) - 1, 1)
+    tld = host.rsplit(".", 1)[-1] if "." in host else ""
+    is_ip = int(bool(re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", host)))
+    num_subdomains = max(host.count(".") - 1, 0) if host else 0
+
+    obfuscated_matches = re.findall(r"%[0-9a-fA-F]{2}", s)
+    num_obfuscated = len(obfuscated_matches) * 3
+    has_obfuscation = int(num_obfuscated > 0)
+
+    is_root_only = not (parsed.path and parsed.path != "/") and not parsed.query
+    dot_offset = 1 if ("." in body_no_www and is_root_only) else 0
+    num_letters = max(sum(c.isalpha() for c in body_no_www) - dot_offset, 0)
+    num_digits = sum(c.isdigit() for c in body_no_www)
+
+    num_equals = s.count("=")
+    num_qmark = s.count("?")
+    num_amp = s.count("&")
+    num_other_special = sum(
+        1 for c in body_no_www if not c.isalnum() and c not in ("=", "?", "&")
+    )
+    total_special = num_equals + num_qmark + num_amp + num_other_special
+
+    base_host = host.rsplit(".", 1)[0] if "." in host else host
+    base_no_www = re.sub(r"^www\.", "", base_host, flags=re.IGNORECASE)
+    max_alpha = max(
+        (len(m.group(0)) for m in re.finditer(r"[A-Za-z]+", base_no_www)), default=0
+    )
+    max_digit = max(
+        (len(m.group(0)) for m in re.finditer(r"[0-9]+", base_no_www)), default=0
+    )
+    max_spec = max(
+        (len(m.group(0)) for m in re.finditer(r"[^A-Za-z0-9]+", base_no_www)), default=0
+    )
+    ccr = min((max_alpha + max_digit + max_spec) / max(len(base_no_www), 1), 1.0)
+
+    return {
+        "URLLength": float(url_len),
+        "DomainLength": float(len(host)),
+        "IsDomainIP": float(is_ip),
+        "TLDLength": float(len(tld)),
+        "NoOfSubDomain": float(num_subdomains),
+        "HasObfuscation": float(has_obfuscation),
+        "NoOfObfuscatedChar": float(num_obfuscated),
+        "ObfuscationRatio": round(num_obfuscated / url_len, 6),
+        "NoOfLettersInURL": float(num_letters),
+        "LetterRatioInURL": round(num_letters / url_len, 6),
+        "NoOfDegitsInURL": float(num_digits),
+        "DegitRatioInURL": round(num_digits / url_len, 6),
+        "NoOfEqualsInURL": float(num_equals),
+        "NoOfQMarkInURL": float(num_qmark),
+        "NoOfAmpersandInURL": float(num_amp),
+        "NoOfOtherSpecialCharsInURL": float(num_other_special),
+        "SpacialCharRatioInURL": round(total_special / url_len, 6),
+        "IsHTTPS": float(int(scheme == "https")),
+        "CharContinuationRate": round(ccr, 6),
+    }
+
+
+def fetch_tranco_domains(limit: int = 100_000) -> tuple[list[str], str]:
+    """Load Tranco Top N genuine domains with cache, falling back offline if needed."""
+    try:
+        top_domains = Tranco(cache=True).list().top(limit)
+        cleaned = [str(d).strip().lower() for d in top_domains if str(d).strip()]
+        if cleaned:
+            return cleaned, "tranco_top_100k"
+    except Exception as exc:
+        print(f"Warning: Tranco fetch failed ({exc}); using fallback domain list.")
+    return list(FALLBACK_GENUINE_DOMAINS), "fallback_embedded"
+
 
 def load_and_clean_dataset(csv_path: Path) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Load the PhiUSIIL CSV, validate schema/nulls, and deduplicate by URL."""
@@ -92,7 +225,6 @@ def load_and_clean_dataset(csv_path: Path) -> tuple[pd.DataFrame, dict[str, Any]
         col: int(cnt) for col, cnt in raw_df.isnull().sum().items() if cnt > 0
     }
 
-    # Drop rows missing target or group identifier, if any exist.
     df = raw_df.dropna(subset=[TARGET_COL, DEDUP_COL, GROUP_COL]).copy()
     df[TARGET_COL] = df[TARGET_COL].astype(int)
 
@@ -100,13 +232,11 @@ def load_and_clean_dataset(csv_path: Path) -> tuple[pd.DataFrame, dict[str, Any]
     if unique_labels != [0, 1]:
         raise ValueError(f"Expected binary labels [0, 1], found {unique_labels}")
 
-    # Replace +/-inf in numeric features with NaN so the pipeline imputer handles them.
     numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
     inf_count = int(np.isinf(df[numeric_cols].to_numpy()).sum())
     if inf_count > 0:
         df[numeric_cols] = df[numeric_cols].replace([np.inf, -np.inf], np.nan)
 
-    # Deduplicate exact URLs to avoid train/test memorization leakage.
     df = df.drop_duplicates(subset=[DEDUP_COL], keep="first").reset_index(drop=True)
     dedup_removed = raw_rows - len(df)
 
@@ -124,6 +254,55 @@ def load_and_clean_dataset(csv_path: Path) -> tuple[pd.DataFrame, dict[str, Any]
         "unique_domains": int(df[GROUP_COL].nunique()),
     }
     return df, stats
+
+
+def build_tranco_url_dataset(
+    phish_df: pd.DataFrame, tranco_domains: list[str]
+) -> pd.DataFrame:
+    """Build URL-lexical dataframe: PhiUSIIL phishing (0) vs Tranco genuine URLs (1)."""
+    rng = random.Random(RANDOM_STATE)
+    phishing_sub = phish_df[phish_df[TARGET_COL] == 0][[DEDUP_COL, GROUP_COL, TARGET_COL]].copy()
+
+    # Sample up to ~100k legitimate URLs across Tranco domains with realistic paths.
+    target_legit = min(len(phishing_sub), len(tranco_domains))
+    if len(tranco_domains) < target_legit:
+        sampled_domains = [
+            tranco_domains[i % len(tranco_domains)] for i in range(target_legit)
+        ]
+    else:
+        sampled_domains = tranco_domains[:target_legit]
+
+    legit_urls: list[str] = []
+    legit_domains: list[str] = []
+    for idx, dom in enumerate(sampled_domains):
+        template = LEGIT_PATH_TEMPLATES[idx % len(LEGIT_PATH_TEMPLATES)]
+        if idx >= 10000 and idx % 7 == 0:
+            # Also include varied realistic multi-segment paths.
+            slug = rng.choice(["news", "blog", "pricing", "support", "catalog", "status"])
+            url = f"https://{dom}/{slug}/item-{idx % 97}"
+        else:
+            url = template.format(d=dom)
+        legit_urls.append(url)
+        legit_domains.append(dom)
+
+    legit_df = pd.DataFrame(
+        {
+            DEDUP_COL: legit_urls,
+            GROUP_COL: legit_domains,
+            TARGET_COL: 1,
+        }
+    )
+
+    combined = pd.concat([phishing_sub, legit_df], ignore_index=True)
+    combined = combined.drop_duplicates(subset=[DEDUP_COL], keep="first").reset_index(
+        drop=True
+    )
+
+    feat_records = [extract_url_lexical_features(u) for u in combined[DEDUP_COL]]
+    feat_df = pd.DataFrame(feat_records, columns=URL_LEXICAL_COLS)
+    feat_df[GROUP_COL] = combined[GROUP_COL].values
+    feat_df[TARGET_COL] = combined[TARGET_COL].values
+    return feat_df
 
 
 def build_candidate_pipelines(random_state: int = RANDOM_STATE) -> dict[str, Pipeline]:
@@ -241,7 +420,6 @@ def train_and_evaluate_track(
     """Split by Domain, cross-validate candidates, select best, and evaluate holdout."""
     print(f"\n=== Training Track: {track_name} ({len(feature_cols)} features) ===")
 
-    # Holdout split grouped by Domain to prevent domain-level leakage.
     gss = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=RANDOM_STATE)
     train_idx, test_idx = next(gss.split(df, df[TARGET_COL], groups=df[GROUP_COL]))
 
@@ -256,7 +434,7 @@ def train_and_evaluate_track(
     candidates = build_candidate_pipelines(RANDOM_STATE)
     cv_results: dict[str, dict[str, float]] = {}
 
-    for name, _ in candidates.items():
+    for name in candidates:
         fold_f1: list[float] = []
         fold_acc: list[float] = []
         fold_auc: list[float] = []
@@ -281,7 +459,7 @@ def train_and_evaluate_track(
         }
         print(
             f"  [CV {cv_folds}-fold] {name:20s} | "
-            f"F1={cv_results[name]['cv_f1_macro_mean']:.5f}±{cv_results[name]['cv_f1_macro_std']:.5f} | "
+            f"F1={cv_results[name]['cv_f1_macro_mean']:.5f}+-{cv_results[name]['cv_f1_macro_std']:.5f} | "
             f"AUC={cv_results[name]['cv_roc_auc_mean']:.5f} | {elapsed:.2f}s"
         )
 
@@ -295,7 +473,6 @@ def train_and_evaluate_track(
     best_pipeline.fit(X_train, y_train)
     fit_seconds = time.perf_counter() - t_fit
 
-    # Evaluate both train (overfitting check) and untouched holdout test set.
     train_pred = best_pipeline.predict(X_train)
     train_acc = float(accuracy_score(y_train, train_pred))
     train_f1 = float(f1_score(y_train, train_pred, average="macro"))
@@ -340,7 +517,7 @@ def parse_args() -> argparse.Namespace:
     """Parse CLI arguments with defaults anchored to this script's directory."""
     backend_dir = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
-        description="Train PhishGuard ML models on PhiUSIIL_Phishing_URL_Dataset.csv."
+        description="Train PhishGuard ML models on PhiUSIIL + Tranco Top 100K."
     )
     parser.add_argument(
         "--dataset",
@@ -378,6 +555,9 @@ def main() -> None:
         f"(domains={dataset_stats['unique_domains']:,})."
     )
 
+    tranco_domains, tranco_source = fetch_tranco_domains(100_000)
+    print(f"Loaded {len(tranco_domains):,} genuine domains ({tranco_source}).")
+
     excluded_cols = set(IDENTIFIER_COLS) | set(LEAKAGE_COLS) | {TARGET_COL}
     full_feature_cols = [
         col
@@ -385,20 +565,18 @@ def main() -> None:
         if col not in excluded_cols
     ]
 
-    missing_url_cols = [c for c in URL_LEXICAL_COLS if c not in df.columns]
-    if missing_url_cols:
-        raise ValueError(f"Dataset missing expected URL columns: {missing_url_cols}")
-
     full_pipeline, full_report = train_and_evaluate_track(
         df,
         feature_cols=full_feature_cols,
         track_name="full_non_leaked",
         cv_folds=args.cv_folds,
     )
+
+    url_df = build_tranco_url_dataset(df, tranco_domains)
     url_pipeline, url_report = train_and_evaluate_track(
-        df,
+        url_df,
         feature_cols=URL_LEXICAL_COLS,
-        track_name="url_lexical_only",
+        track_name="tranco_url_lexical",
         cv_folds=args.cv_folds,
     )
 
@@ -411,6 +589,8 @@ def main() -> None:
 
     metadata = {
         "dataset": args.dataset.name,
+        "tranco_source": tranco_source,
+        "tranco_domain_count": len(tranco_domains),
         "label_mapping": LABEL_MAPPING,
         "excluded_identifier_columns": list(IDENTIFIER_COLS),
         "excluded_leakage_columns": list(LEAKAGE_COLS),
@@ -430,4 +610,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

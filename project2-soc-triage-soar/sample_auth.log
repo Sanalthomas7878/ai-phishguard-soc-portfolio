@@ -1,0 +1,65 @@
+2026-12-03T09:01:05Z prod-bastion-01 sshd[1221]: Accepted publickey for sre-admin from 10.24.16.19 port 48164 ssh2: ED25519 SHA256:corpKey03
+2026-12-03T10:01:47Z prod-bastion-01 sshd[1200]: Accepted publickey for alice from 10.24.12.14 port 50012 ssh2: ED25519 SHA256:corpKey00
+2026-12-03T10:05:24Z app-node-02 sshd[1270]: Accepted publickey for alice from 10.24.14.8 port 44169 ssh2: ED25519 SHA256:corpKey10
+2026-12-03T10:35:18Z ws-eng-04 sshd[1298]: Accepted publickey for ci-runner from 10.24.14.8 port 52850 ssh2: ED25519 SHA256:corpKey14
+2026-12-03T11:23:22Z app-node-02 sshd[1333]: Accepted publickey for ci-runner from 10.24.16.19 port 47865 ssh2: ED25519 SHA256:corpKey19
+2026-12-03T11:44:27Z ws-eng-04 sshd[1256]: Accepted publickey for sre-admin from 10.24.12.14 port 52149 ssh2: ED25519 SHA256:corpKey08
+2026-12-03T12:14:08Z app-node-02 sshd[1207]: Accepted publickey for bob from 10.24.12.22 port 44358 ssh2: ED25519 SHA256:corpKey01
+2026-12-03T12:32:38Z app-node-02 sshd[1228]: Accepted publickey for ci-runner from 10.24.12.14 port 41869 ssh2: ED25519 SHA256:corpKey04
+2026-12-03T12:45:04Z prod-bastion-01 sshd[1305]: Accepted publickey for alice from 10.24.16.19 port 42501 ssh2: ED25519 SHA256:corpKey15
+2026-12-03T12:49:18Z app-node-02 sshd[1312]: Accepted publickey for bob from 10.24.12.14 port 43614 ssh2: ED25519 SHA256:corpKey16
+2026-12-03T12:55:06Z ws-eng-04 sshd[1319]: Accepted publickey for devops from 10.24.12.22 port 53455 ssh2: ED25519 SHA256:corpKey17
+2026-12-03T13:09:13Z prod-bastion-01 sshd[1263]: Accepted publickey for ci-runner from 10.24.12.22 port 52029 ssh2: ED25519 SHA256:corpKey09
+2026-12-03T13:29:40Z prod-bastion-01 sshd[1326]: Accepted publickey for sre-admin from 10.24.14.8 port 52954 ssh2: ED25519 SHA256:corpKey18
+2026-12-03T13:44:59Z ws-eng-04 sshd[1340]: Accepted publickey for alice from 10.24.12.14 port 43339 ssh2: ED25519 SHA256:corpKey20
+2026-12-03T13:51:02Z prod-bastion-01 sshd[1284]: Accepted publickey for devops from 10.24.12.14 port 56054 ssh2: ED25519 SHA256:corpKey12
+2026-12-03T13:51:55Z app-node-02 sshd[1249]: Accepted publickey for devops from 10.24.16.19 port 41212 ssh2: ED25519 SHA256:corpKey07
+2026-12-03T14:54:22Z ws-eng-04 sshd[1277]: Accepted publickey for bob from 10.24.16.19 port 60782 ssh2: ED25519 SHA256:corpKey11
+2026-12-03T15:14:28Z prod-bastion-01 sshd[1242]: Accepted publickey for bob from 10.24.14.8 port 60309 ssh2: ED25519 SHA256:corpKey06
+2026-12-03T17:05:37Z ws-eng-04 sshd[1214]: Accepted publickey for devops from 10.24.14.8 port 54825 ssh2: ED25519 SHA256:corpKey02
+2026-12-03T17:07:59Z app-node-02 sshd[1291]: Accepted publickey for sre-admin from 10.24.12.22 port 53403 ssh2: ED25519 SHA256:corpKey13
+2026-12-03T17:12:45Z ws-eng-04 sshd[1235]: Accepted publickey for alice from 10.24.12.22 port 58856 ssh2: ED25519 SHA256:corpKey05
+2026-12-04T03:14:12Z prod-bastion-01 sshd[5901]: Failed password for svc-deploy from 91.132.147.88 port 54312 ssh2
+2026-12-04T03:21:48Z prod-bastion-01 sshd[5918]: Accepted password for svc-deploy from 91.132.147.88 port 54399 ssh2
+2026-12-04T09:14:52Z prod-bastion-01 sshd[1368]: Accepted publickey for ci-runner from 10.24.12.14 port 42051 ssh2: ED25519 SHA256:corpKey24
+2026-12-04T09:55:00Z ws-eng-04 phishguard-edr[6200]: OUTBOUND_C2_BEACON user=alice process=powershell.exe dst_ip=198.51.100.77 dst_port=443 dst_domain=evil-c2.example.com bytes_out=420 trigger=post_clickfix_clipboard
+2026-12-04T09:55:30Z ws-eng-04 phishguard-edr[6201]: OUTBOUND_C2_BEACON user=alice process=powershell.exe dst_ip=198.51.100.77 dst_port=443 dst_domain=evil-c2.example.com bytes_out=452 trigger=post_clickfix_clipboard
+2026-12-04T09:56:00Z ws-eng-04 phishguard-edr[6202]: OUTBOUND_C2_BEACON user=alice process=powershell.exe dst_ip=198.51.100.77 dst_port=443 dst_domain=evil-c2.example.com bytes_out=484 trigger=post_clickfix_clipboard
+2026-12-04T10:09:40Z prod-bastion-01 sshd[1431]: Accepted publickey for sre-admin from 10.24.12.22 port 46242 ssh2: ED25519 SHA256:corpKey33
+2026-12-04T10:18:27Z prod-bastion-01 sshd[1473]: Accepted publickey for ci-runner from 10.24.16.19 port 46182 ssh2: ED25519 SHA256:corpKey39
+2026-12-04T10:43:56Z app-node-02 sshd[1459]: Accepted publickey for devops from 10.24.12.22 port 58595 ssh2: ED25519 SHA256:corpKey37
+2026-12-04T11:29:24Z app-node-02 sshd[1354]: Accepted publickey for devops from 10.24.14.8 port 49845 ssh2: ED25519 SHA256:corpKey22
+2026-12-04T11:34:46Z prod-bastion-01 sshd[1347]: Accepted publickey for bob from 10.24.12.22 port 49021 ssh2: ED25519 SHA256:corpKey21
+2026-12-04T12:41:31Z prod-bastion-01 sshd[1389]: Accepted publickey for devops from 10.24.16.19 port 53964 ssh2: ED25519 SHA256:corpKey27
+2026-12-04T12:47:35Z ws-eng-04 sshd[1403]: Accepted publickey for ci-runner from 10.24.12.22 port 58661 ssh2: ED25519 SHA256:corpKey29
+2026-12-04T12:58:36Z ws-eng-04 sshd[1382]: Accepted publickey for bob from 10.24.14.8 port 51311 ssh2: ED25519 SHA256:corpKey26
+2026-12-04T13:35:55Z prod-bastion-01 sshd[1452]: Accepted publickey for bob from 10.24.12.14 port 41376 ssh2: ED25519 SHA256:corpKey36
+2026-12-04T13:47:37Z prod-bastion-01 sshd[1410]: Accepted publickey for alice from 10.24.14.8 port 55038 ssh2: ED25519 SHA256:corpKey30
+2026-12-04T13:49:41Z ws-eng-04 sshd[1466]: Accepted publickey for sre-admin from 10.24.14.8 port 52146 ssh2: ED25519 SHA256:corpKey38
+2026-12-04T14:25:17Z app-node-02 sshd[1375]: Accepted publickey for alice from 10.24.12.22 port 43168 ssh2: ED25519 SHA256:corpKey25
+2026-12-04T15:23:14Z app-node-02 sshd[1417]: Accepted publickey for bob from 10.24.16.19 port 45532 ssh2: ED25519 SHA256:corpKey31
+2026-12-04T15:38:04Z app-node-02 sshd[1438]: Accepted publickey for ci-runner from 10.24.14.8 port 53608 ssh2: ED25519 SHA256:corpKey34
+2026-12-04T15:38:29Z ws-eng-04 sshd[1445]: Accepted publickey for alice from 10.24.16.19 port 58338 ssh2: ED25519 SHA256:corpKey35
+2026-12-04T16:00:46Z app-node-02 sshd[1480]: Accepted publickey for alice from 10.24.12.14 port 49630 ssh2: ED25519 SHA256:corpKey40
+2026-12-04T16:09:16Z app-node-02 sshd[1396]: Accepted publickey for sre-admin from 10.24.12.14 port 45575 ssh2: ED25519 SHA256:corpKey28
+2026-12-04T17:14:43Z ws-eng-04 sshd[1361]: Accepted publickey for sre-admin from 10.24.16.19 port 51626 ssh2: ED25519 SHA256:corpKey23
+2026-12-04T17:31:05Z ws-eng-04 sshd[1424]: Accepted publickey for devops from 10.24.12.14 port 42543 ssh2: ED25519 SHA256:corpKey32
+2026-12-04T17:39:41Z prod-bastion-01 sshd[4100]: Failed password for root from 185.220.101.47 port 50100 ssh2
+2026-12-04T17:39:43Z prod-bastion-01 sshd[4101]: Failed password for invalid user ubuntu from 185.220.101.47 port 50101 ssh2
+2026-12-04T17:39:45Z prod-bastion-01 sshd[4102]: Failed password for admin from 185.220.101.47 port 50102 ssh2
+2026-12-04T17:39:47Z prod-bastion-01 sshd[4103]: Failed password for invalid user postgres from 185.220.101.47 port 50103 ssh2
+2026-12-04T17:39:49Z prod-bastion-01 sshd[4104]: Failed password for invalid user oracle from 185.220.101.47 port 50104 ssh2
+2026-12-04T17:39:51Z prod-bastion-01 sshd[4105]: Failed password for admin from 185.220.101.47 port 50105 ssh2
+2026-12-04T17:39:53Z prod-bastion-01 sshd[4106]: Failed password for root from 185.220.101.47 port 50106 ssh2
+2026-12-04T17:39:55Z prod-bastion-01 sshd[4107]: Failed password for invalid user ubuntu from 185.220.101.47 port 50107 ssh2
+2026-12-04T17:39:57Z prod-bastion-01 sshd[4108]: Failed password for admin from 185.220.101.47 port 50108 ssh2
+2026-12-04T17:39:59Z prod-bastion-01 sshd[4109]: Failed password for invalid user postgres from 185.220.101.47 port 50109 ssh2
+2026-12-04T17:40:01Z prod-bastion-01 sshd[4110]: Failed password for invalid user oracle from 185.220.101.47 port 50110 ssh2
+2026-12-04T17:40:03Z prod-bastion-01 sshd[4111]: Failed password for admin from 185.220.101.47 port 50111 ssh2
+2026-12-04T17:40:05Z prod-bastion-01 sshd[4112]: Failed password for root from 185.220.101.47 port 50112 ssh2
+2026-12-04T17:40:07Z prod-bastion-01 sshd[4113]: Failed password for invalid user ubuntu from 185.220.101.47 port 50113 ssh2
+2026-12-04T17:40:09Z prod-bastion-01 sshd[4114]: Failed password for admin from 185.220.101.47 port 50114 ssh2
+2026-12-04T17:40:11Z prod-bastion-01 sshd[4115]: Failed password for invalid user postgres from 185.220.101.47 port 50115 ssh2
+2026-12-04T17:40:13Z prod-bastion-01 sshd[4116]: Failed password for invalid user oracle from 185.220.101.47 port 50116 ssh2
+2026-12-04T17:40:15Z prod-bastion-01 sshd[4117]: Failed password for admin from 185.220.101.47 port 50117 ssh2
+2026-12-04T17:48:11Z ws-eng-04 sshd[1487]: Accepted publickey for bob from 10.24.12.22 port 57635 ssh2: ED25519 SHA256:corpKey41

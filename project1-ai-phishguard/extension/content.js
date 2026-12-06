@@ -170,6 +170,7 @@
   function collectDomSignals() {
     return {
       url: window.location.href,
+      pageTitle: document.title || "",
       hasPasswordField: document.querySelectorAll('input[type="password"]').length > 0,
       externalFormAction: detectExternalFormAction(),
       hiddenIframes: countHiddenIframes(),

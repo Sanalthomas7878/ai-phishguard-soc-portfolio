@@ -157,5 +157,453 @@
         "Insecure or local transport scheme detected (file://)."
       ]
     }
+  },
+  {
+    "timestamp": "2026-12-04T17:09:20.606434+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "file:///Users/sanalthomas/Desktop/soc-portfolio/project1-ai-phishguard/test_phishing.html",
+    "domain": "local-file",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": true,
+      "externalFormAction": true,
+      "hiddenIframes": 1,
+      "urgencyHits": 12,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Form submits credentials/data to an external domain (credential harvesting indicator).",
+        "Password input field detected on an untrusted or unverified page.",
+        "Detected 1 hidden iframe(s) commonly used for stealth tracking or overlay attacks.",
+        "Detected 12 social-engineering urgency phrase(s) pressuring immediate action.",
+        "Insecure or local transport scheme detected (file://)."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:34:11.658511+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.youtube.com/",
+    "domain": "www.youtube.com",
+    "risk_score": 66,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 0.9205,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (92.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:36:43.974449+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.youtube.com/",
+    "domain": "www.youtube.com",
+    "risk_score": 66,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 0.9205,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (92.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:37:41.584732+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:20.948982+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:25.241874+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:27.020527+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:28.329768+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:30.228237+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:30.468790+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:38:45.766724+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T17:39:17.523172+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.netflix.com/browse",
+    "domain": "www.netflix.com",
+    "risk_score": 70,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 2,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": false,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "Detected 2 hidden iframe(s) commonly used for stealth tracking or overlay attacks."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-04T19:16:12.463598+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "https://www.adyen.com/en_IN/online-payments?utm_source=googledemandgen&utm_medium=cpc&utm_campaign=2026_10_AD_IN_DEMAND_GEN_YAKA_DOWNCUTS_[EN]&utm_id=24331255642&utm_content=827285840537&utm_term=202420843322&utm_source=Google&utm_medium=Online%20Advertising&utm_campaign=2026_10_AD_IN_DEMAND_GEN_YAKA_DOWNCUTS_[EN]&gad_source=2&gad_campaignid=24331255642&gclid=Cj0KCQiA5snYBhDCARIsAAfbTj5YavPAqdEpneDCmvIA91Upz09ytCDppBgcw4cCOke9wQT7SpA78PsaAuK1EALw_wcB",
+    "domain": "www.adyen.com",
+    "risk_score": 65,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "hasPasswordField": false,
+      "externalFormAction": false,
+      "hiddenIframes": 0,
+      "urgencyHits": 0,
+      "isHTTPS": true,
+      "isDomainIP": false,
+      "hasObfuscation": true,
+      "matchedUrlKeywords": [],
+      "reasons": [
+        "ML classifier flagged URL lexical pattern (100.0% phishing probability).",
+        "URL contains percent-encoded character obfuscation."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-06T07:07:12.153961+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "http://hdfc-kyc-verify-login.xyz",
+    "domain": "hdfc-kyc-verify-login.xyz",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "registrableDomain": "hdfc-kyc-verify-login.xyz",
+      "trancoVerified": false,
+      "hasPasswordField": true,
+      "externalFormAction": false,
+      "hiddenIframes": 0,
+      "urgencyHits": 0,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "isPunycode": false,
+      "highRiskTld": "xyz",
+      "impersonatedBrands": [
+        "hdfc"
+      ],
+      "stuffedHostKeywords": [
+        "login",
+        "verify",
+        "kyc"
+      ],
+      "hasObfuscation": false,
+      "reasons": [
+        "URL lexical classifier flagged elevated risk (100.0% ML phishing probability, capped at 25 pts).",
+        "Brand-impersonation mismatch: references hdfc on unverified domain 'hdfc-kyc-verify-login.xyz'.",
+        "Domain uses high-risk abused TLD (.xyz).",
+        "Hostname stuffed with deceptive phishing keywords: login, verify, kyc.",
+        "Password input field detected on an unranked domain.",
+        "Insecure or local transport scheme detected (http://)."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-06T07:07:12.170263+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "file:///Users/sanalthomas/Desktop/soc-portfolio/project1-ai-phishguard/test_phishing.html",
+    "domain": "local-file",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 0.98,
+      "registrableDomain": "local-file",
+      "trancoVerified": false,
+      "hasPasswordField": true,
+      "externalFormAction": true,
+      "hiddenIframes": 1,
+      "urgencyHits": 12,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "isPunycode": false,
+      "highRiskTld": null,
+      "impersonatedBrands": [
+        "microsoft"
+      ],
+      "stuffedHostKeywords": [],
+      "hasObfuscation": false,
+      "reasons": [
+        "URL lexical classifier flagged elevated risk (98.0% ML phishing probability, capped at 25 pts).",
+        "Brand-impersonation mismatch: references microsoft on unverified domain 'local-file'.",
+        "Form submits credentials/data to an external cross-origin domain.",
+        "Password input field detected on an unranked domain.",
+        "Detected 1 hidden iframe(s) commonly used for stealth tracking or overlay attacks.",
+        "Detected 12 social-engineering urgency phrase(s) pressuring immediate action.",
+        "Insecure or local transport scheme detected (file://)."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-06T07:07:12.172705+00:00",
+    "threat_category": "CLICKFIX_CLIPBOARD_HIJACK",
+    "url": "https://www.youtube.com/watch?v=test",
+    "domain": "www.youtube.com",
+    "risk_score": 95,
+    "mitre_id": "T1204.002",
+    "mitre_technique": "T1204.002 - User Execution: Malicious File",
+    "indicators": {
+      "matchedSignatures": [
+        "powershell",
+        "IEX"
+      ],
+      "reasons": [
+        "ClickFix shield active even on Top-100K domain."
+      ]
+    }
+  },
+  {
+    "timestamp": "2026-12-06T07:07:24.600593+00:00",
+    "threat_category": "PHISHING_URL_DOM",
+    "url": "http://hdfc-kyc-verify-login.xyz",
+    "domain": "hdfc-kyc-verify-login.xyz",
+    "risk_score": 100,
+    "mitre_id": "T1566.002",
+    "mitre_technique": "T1566.002 - Spearphishing Link",
+    "indicators": {
+      "ml_phishing_probability": 1.0,
+      "registrableDomain": "hdfc-kyc-verify-login.xyz",
+      "trancoVerified": false,
+      "hasPasswordField": true,
+      "externalFormAction": false,
+      "hiddenIframes": 0,
+      "urgencyHits": 0,
+      "isHTTPS": false,
+      "isDomainIP": false,
+      "isPunycode": false,
+      "highRiskTld": "xyz",
+      "impersonatedBrands": [
+        "hdfc"
+      ],
+      "stuffedHostKeywords": [
+        "login",
+        "verify",
+        "kyc"
+      ],
+      "hasObfuscation": false,
+      "reasons": [
+        "URL lexical classifier flagged elevated risk (100.0% ML phishing probability, capped at 25 pts).",
+        "Brand-impersonation mismatch: references hdfc on unverified domain 'hdfc-kyc-verify-login.xyz'.",
+        "Domain uses high-risk abused TLD (.xyz).",
+        "Hostname stuffed with deceptive phishing keywords: login, verify, kyc.",
+        "Password input field detected on an unranked domain.",
+        "Insecure or local transport scheme detected (http://)."
+      ]
+    }
   }
 ]

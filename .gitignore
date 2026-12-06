@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 .DS_Store
 **/PhiUSIIL_Phishing_URL_Dataset.csv
+.tranco/
+**/.tranco/

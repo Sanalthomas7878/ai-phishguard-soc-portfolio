@@ -1,13 +1,16 @@
-"""FastAPI inference and multi-vector threat telemetry server for AI PhishGuard v2.0.
+"""FastAPI inference and multi-vector threat telemetry server for AI PhishGuard v2.1.
 
-Loads the trained scikit-learn pipelines (url_model.joblib and model.joblib)
-and model_metadata.json to ensure exact feature ordering and label encoding
-(0 = phishing, 1 = legitimate). Supports three threat telemetry vectors:
-- PHISHING_URL_DOM (T1566.002 - Spearphishing Link)
-- CLICKFIX_CLIPBOARD_HIJACK (T1204.002 - Malicious File / User Execution)
-- GENAI_DLP_SECRET_LEAK (T1567 - Exfiltration Over Web Service)
-
-Confirmed threats are logged cleanly to shared_logs/threat_logs.json.
+Loads the trained scikit-learn pipelines (url_model.joblib and model.joblib),
+model_metadata.json, and the Tranco Top 100,000 genuine domains cache:
+- Verified Top-100K registrable root domains return risk_score=0, is_phishing=False,
+  and reason='Verified Top-100K Genuine Domain' immediately.
+- Unranked domains cap standalone URL ML lexical risk at 25 points max so normal
+  smaller websites never cross the block threshold (65).
+- Blocks unranked domains when concrete phishing indicators appear: brand
+  impersonation mismatch, high-risk TLDs, raw IP / punycode xn--, cross-origin
+  form action, or phishing keyword-stuffed fake hostnames.
+- Keeps ClickFix Clipboard Shield (T1204.002) and GenAI DLP Secret Guard (T1567)
+  telemetry logging active on ALL websites regardless of domain rank.
 """
 
 from __future__ import annotations
@@ -25,6 +28,9 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from tranco import Tranco
+
+from train_model import FALLBACK_GENUINE_DOMAINS, extract_url_lexical_features
 
 BACKEND_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BACKEND_DIR.parents[1]
@@ -35,6 +41,7 @@ FULL_MODEL_PATH = BACKEND_DIR / "model.joblib"
 METADATA_PATH = BACKEND_DIR / "model_metadata.json"
 
 PHISHING_THRESHOLD = 65
+MAX_STANDALONE_ML_POINTS = 25.0
 
 ThreatCategory = Literal[
     "PHISHING_URL_DOM",
@@ -60,29 +67,97 @@ DEFAULT_CATEGORY_RISK: dict[str, int] = {
     "GENAI_DLP_SECRET_LEAK": 90,
 }
 
-CORPORATE_WHITELIST = (
-    "google.com",
-    "github.com",
-    "microsoft.com",
-    "linkedin.com",
-)
+# Multi-part public suffixes for accurate registrable root domain extraction.
+MULTI_PART_TLDS = {
+    "co.uk",
+    "org.uk",
+    "gov.uk",
+    "ac.uk",
+    "co.in",
+    "org.in",
+    "gov.in",
+    "net.in",
+    "ac.in",
+    "edu.in",
+    "bank.in",
+    "com.au",
+    "net.au",
+    "org.au",
+    "co.jp",
+    "or.jp",
+    "ne.jp",
+    "com.br",
+    "co.za",
+    "com.sg",
+    "com.cn",
+    "co.nz",
+}
 
-SUSPICIOUS_URL_TOKENS = (
+HIGH_RISK_TLDS = {
+    "xyz",
+    "top",
+    "tk",
+    "ml",
+    "click",
+    "icu",
+    "ga",
+    "cf",
+    "gq",
+    "work",
+    "zip",
+    "buzz",
+    "rest",
+    "cfd",
+}
+
+# Protected brands -> official registrable domains allowed to reference them.
+BRAND_OFFICIAL_DOMAINS: dict[str, set[str]] = {
+    "google": {"google.com", "google.co.in", "accounts.google.com", "gstatic.com"},
+    "youtube": {"youtube.com", "youtu.be"},
+    "microsoft": {
+        "microsoft.com",
+        "microsoftonline.com",
+        "live.com",
+        "office.com",
+        "azure.com",
+    },
+    "office365": {"microsoft.com", "office.com", "office365.com", "microsoftonline.com"},
+    "apple": {"apple.com", "icloud.com"},
+    "icloud": {"icloud.com", "apple.com"},
+    "paypal": {"paypal.com"},
+    "amazon": {"amazon.com", "amazon.in", "amazon.co.uk", "amazonaws.com"},
+    "sbi": {"sbi.co.in", "onlinesbi.sbi", "sbi.bank.in"},
+    "onlinesbi": {"onlinesbi.sbi", "sbi.co.in"},
+    "hdfc": {"hdfcbank.com", "hdfcbank.co.in", "hdfc.com"},
+    "icici": {"icicibank.com", "icici.com"},
+    "axisbank": {"axisbank.com", "axisbank.co.in"},
+    "kotak": {"kotak.com", "kotakbank.com"},
+    "github": {"github.com", "githubusercontent.com"},
+    "linkedin": {"linkedin.com"},
+    "netflix": {"netflix.com"},
+    "paytm": {"paytm.com"},
+    "phonepe": {"phonepe.com"},
+    "razorpay": {"razorpay.com"},
+}
+
+PHISHING_HOST_KEYWORDS = (
     "login",
     "signin",
     "verify",
+    "kyc",
     "secure",
-    "account",
     "update",
     "suspend",
-    "password",
+    "account",
+    "confirm",
+    "auth",
     "sso",
-    "oauth",
-    "microsoft",
-    "office365",
-    "paypal",
+    "unlock",
+    "recover",
+    "banking",
+    "wallet",
+    "harvester",
     "steal",
-    "harvest",
     "evil",
 )
 
@@ -100,6 +175,9 @@ class AnalyzeRequest(BaseModel):
     """Payload submitted by the browser extension or API clients for URL/DOM analysis."""
 
     url: str = Field(..., min_length=1, description="Target URL to analyze.")
+    pageTitle: str = Field(
+        default="", description="Optional document.title for brand impersonation checks."
+    )
     hasPasswordField: bool = Field(
         default=False, description="Whether the page DOM contains a password input."
     )
@@ -126,6 +204,7 @@ class AnalyzeResponse(BaseModel):
 
     url: str
     domain: str
+    registrable_domain: str
     risk_score: int
     is_phishing: bool
     threat_category: str
@@ -179,8 +258,37 @@ class TelemetryEventResponse(BaseModel):
     timestamp: str
 
 
+def _load_tranco_top_100k() -> tuple[set[str], str]:
+    """Load and cache Tranco Top 100,000 genuine domains with offline fallback."""
+    fallback_set = {d.lower() for d in FALLBACK_GENUINE_DOMAINS} | {
+        "uidai.gov.in",
+        "incometax.gov.in",
+        "irctc.co.in",
+        "zerodha.com",
+        "groww.in",
+        "flipkart.com",
+        "paytm.com",
+        "phonepe.com",
+        "swiggy.com",
+        "zomato.com",
+        "nykaa.com",
+        "icloud.com",
+        "microsoftonline.com",
+        "live.com",
+        "office.com",
+    }
+    try:
+        top_list = Tranco(cache=True).list().top(100_000)
+        domain_set = {str(d).strip().lower() for d in top_list if str(d).strip()}
+        if domain_set:
+            return domain_set | fallback_set, "tranco_top_100k"
+    except Exception:
+        pass
+    return fallback_set, "fallback_embedded"
+
+
 def _load_artifacts() -> dict[str, Any]:
-    """Load trained joblib pipelines and metadata with strict feature lists."""
+    """Load trained joblib pipelines, metadata, and Tranco Top 100K domain cache."""
     if not METADATA_PATH.exists():
         raise RuntimeError(f"Missing metadata file: {METADATA_PATH}")
     if not URL_MODEL_PATH.exists():
@@ -201,12 +309,16 @@ def _load_artifacts() -> dict[str, Any]:
         else []
     )
 
+    tranco_domains, tranco_source = _load_tranco_top_100k()
+
     return {
         "metadata": metadata,
         "url_model": url_model,
         "url_features": url_features,
         "full_model": full_model,
         "full_features": full_features,
+        "tranco_domains": tranco_domains,
+        "tranco_source": tranco_source,
         "phishing_class_index": 0,
     }
 
@@ -225,84 +337,63 @@ def extract_domain(url: str) -> tuple[str, str]:
     return scheme, host
 
 
-def is_whitelisted_domain(domain: str) -> bool:
-    """Return True if domain exactly matches or is a subdomain of an allowlisted host."""
-    if not domain:
-        return False
-    return any(
-        domain == allowed or domain.endswith(f".{allowed}")
-        for allowed in CORPORATE_WHITELIST
+def extract_registrable_domain(host: str) -> str:
+    """Extract registrable root domain (e.g., m.youtube.com -> youtube.com)."""
+    clean = host.strip().lower().rstrip(".")
+    if not clean or clean == "local-file":
+        return clean
+    if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", clean):
+        return clean
+
+    parts = clean.split(".")
+    if len(parts) <= 2:
+        return clean
+
+    last_two = ".".join(parts[-2:])
+    if last_two in MULTI_PART_TLDS and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return last_two
+
+
+def is_top_100k_genuine(domain: str, registrable_domain: str) -> bool:
+    """Check whether domain or its registrable root is in the Tranco Top 100K."""
+    top_set: set[str] = ARTIFACTS["tranco_domains"]
+    return bool(
+        (registrable_domain and registrable_domain in top_set)
+        or (domain and domain in top_set)
     )
 
 
-def extract_url_lexical_features(url: str) -> dict[str, float]:
-    """Extract the 19 PhiUSIIL URL_LEXICAL_COLS features from a URL string."""
-    s = url.strip()
-    parsed = urlparse(s if "://" in s else f"http://{s}")
-    host = (parsed.hostname or "").lower()
-    scheme = (parsed.scheme or "").lower()
+def _detect_brand_impersonation(
+    url: str, page_title: str, registrable_domain: str
+) -> list[str]:
+    """Detect brand mentions in URL or page title on a non-official domain."""
+    combined_text = f"{url} {page_title}".lower()
+    impersonated: list[str] = []
+    for brand, official_domains in BRAND_OFFICIAL_DOMAINS.items():
+        if re.search(rf"(?<![a-z0-9]){re.escape(brand)}(?![a-z0-9])", combined_text) or (
+            brand in url.lower()
+        ):
+            if registrable_domain not in official_domains:
+                impersonated.append(brand)
+    return impersonated
 
-    # Align with PhiUSIIL dataset conventions (scheme/www stripped for body counts).
-    body = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", "", s)
-    body_no_www = re.sub(r"^www\.", "", body, flags=re.IGNORECASE)
 
-    url_len = max(len(s) - 1, 1)
-    tld = host.rsplit(".", 1)[-1] if "." in host else ""
-    is_ip = int(bool(re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", host)))
-    num_subdomains = max(host.count(".") - 1, 0) if host else 0
-
-    obfuscated_matches = re.findall(r"%[0-9a-fA-F]{2}", s)
-    num_obfuscated = len(obfuscated_matches) * 3
-    has_obfuscation = int(num_obfuscated > 0)
-
-    is_root_only = not (parsed.path and parsed.path != "/") and not parsed.query
-    dot_offset = 1 if ("." in body_no_www and is_root_only) else 0
-    num_letters = max(sum(c.isalpha() for c in body_no_www) - dot_offset, 0)
-    num_digits = sum(c.isdigit() for c in body_no_www)
-
-    num_equals = s.count("=")
-    num_qmark = s.count("?")
-    num_amp = s.count("&")
-    num_other_special = sum(
-        1 for c in body_no_www if not c.isalnum() and c not in ("=", "?", "&")
+def _detect_keyword_stuffed_host(host: str) -> list[str]:
+    """Detect phishing keyword-stuffed fake hostnames/subdomains."""
+    if not host or host == "local-file":
+        return []
+    lower_host = host.lower()
+    matched = [kw for kw in PHISHING_HOST_KEYWORDS if kw in lower_host]
+    has_hyphen_chain = bool(
+        re.search(
+            r"(?:login|verify|kyc|secure|signin|update|account|auth|sso)-(?:login|verify|kyc|secure|signin|update|account|auth|sso)",
+            lower_host,
+        )
     )
-    total_special = num_equals + num_qmark + num_amp + num_other_special
-
-    # CharContinuationRate over the primary host label.
-    base_host = host.rsplit(".", 1)[0] if "." in host else host
-    base_no_www = re.sub(r"^www\.", "", base_host, flags=re.IGNORECASE)
-    max_alpha = max(
-        (len(m.group(0)) for m in re.finditer(r"[A-Za-z]+", base_no_www)), default=0
-    )
-    max_digit = max(
-        (len(m.group(0)) for m in re.finditer(r"[0-9]+", base_no_www)), default=0
-    )
-    max_spec = max(
-        (len(m.group(0)) for m in re.finditer(r"[^A-Za-z0-9]+", base_no_www)), default=0
-    )
-    ccr = min((max_alpha + max_digit + max_spec) / max(len(base_no_www), 1), 1.0)
-
-    return {
-        "URLLength": float(url_len),
-        "DomainLength": float(len(host)),
-        "IsDomainIP": float(is_ip),
-        "TLDLength": float(len(tld)),
-        "NoOfSubDomain": float(num_subdomains),
-        "HasObfuscation": float(has_obfuscation),
-        "NoOfObfuscatedChar": float(num_obfuscated),
-        "ObfuscationRatio": round(num_obfuscated / url_len, 6),
-        "NoOfLettersInURL": float(num_letters),
-        "LetterRatioInURL": round(num_letters / url_len, 6),
-        "NoOfDegitsInURL": float(num_digits),
-        "DegitRatioInURL": round(num_digits / url_len, 6),
-        "NoOfEqualsInURL": float(num_equals),
-        "NoOfQMarkInURL": float(num_qmark),
-        "NoOfAmpersandInURL": float(num_amp),
-        "NoOfOtherSpecialCharsInURL": float(num_other_special),
-        "SpacialCharRatioInURL": round(total_special / url_len, 6),
-        "IsHTTPS": float(int(scheme == "https")),
-        "CharContinuationRate": round(ccr, 6),
-    }
+    if len(matched) >= 2 or has_hyphen_chain:
+        return matched
+    return []
 
 
 def _phishing_probability(pipeline: Any, feature_frame: pd.DataFrame) -> float:
@@ -359,10 +450,35 @@ def _append_threat_log(alert: dict[str, Any]) -> None:
 
 
 def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
-    """Score URL + DOM signals by fusing ML probability and credential-harvesting rules."""
+    """Score URL + DOM signals with Tranco Top-100K allowlist and anti-FP rules."""
     scheme, domain = extract_domain(req.url)
-    whitelisted = is_whitelisted_domain(domain)
+    registrable_domain = extract_registrable_domain(domain)
     mitre_id, mitre_technique = THREAT_MITRE_MAP["PHISHING_URL_DOM"]
+
+    # Fast-path: verified Tranco Top 100,000 genuine domains always return risk_score=0.
+    if is_top_100k_genuine(domain, registrable_domain):
+        return AnalyzeResponse(
+            url=req.url,
+            domain=domain,
+            registrable_domain=registrable_domain,
+            risk_score=0,
+            is_phishing=False,
+            threat_category="NONE",
+            ml_phishing_probability=0.0,
+            model_used="tranco_top_100k",
+            whitelisted=True,
+            mitre_id=mitre_id,
+            mitre_technique=mitre_technique,
+            reasons=["Verified Top-100K Genuine Domain"],
+            indicators={
+                "hasPasswordField": req.hasPasswordField,
+                "externalFormAction": req.externalFormAction,
+                "hiddenIframes": req.hiddenIframes,
+                "urgencyHits": req.urgencyHits,
+                "trancoVerified": True,
+                "registrableDomain": registrable_domain,
+            },
+        )
 
     lexical_map = extract_url_lexical_features(req.url)
     url_cols: list[str] = ARTIFACTS["url_features"]
@@ -383,50 +499,57 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
 
     reasons: list[str] = []
 
-    if whitelisted and not req.externalFormAction:
-        reasons.append(f"Domain '{domain}' is on the trusted corporate whitelist.")
-        return AnalyzeResponse(
-            url=req.url,
-            domain=domain,
-            risk_score=min(int(round(ml_phish_prob * 10)), 10),
-            is_phishing=False,
-            threat_category="NONE",
-            ml_phishing_probability=round(ml_phish_prob, 4),
-            model_used=model_used,
-            whitelisted=True,
-            mitre_id=mitre_id,
-            mitre_technique=mitre_technique,
-            reasons=reasons,
-            indicators={
-                "hasPasswordField": req.hasPasswordField,
-                "externalFormAction": req.externalFormAction,
-                "hiddenIframes": req.hiddenIframes,
-                "urgencyHits": req.urgencyHits,
-                "isHTTPS": bool(lexical_map["IsHTTPS"]),
-                "isDomainIP": bool(lexical_map["IsDomainIP"]),
-                "hasObfuscation": bool(lexical_map["HasObfuscation"]),
-            },
+    # Cap standalone URL ML lexical contribution at 25 points max for unranked websites.
+    ml_cap = 75.0 if model_used == "model.joblib" else MAX_STANDALONE_ML_POINTS
+    score = min(ml_phish_prob * ml_cap, ml_cap)
+    if ml_phish_prob >= 0.50:
+        reasons.append(
+            f"URL lexical classifier flagged elevated risk ({ml_phish_prob * 100:.1f}% ML phishing probability, capped at {int(ml_cap)} pts)."
         )
 
-    ml_weight = 75.0 if model_used == "model.joblib" else 50.0
-    score = ml_phish_prob * ml_weight
-    if ml_phish_prob >= 0.70:
+    # (a) Brand-impersonation mismatch on non-official domain
+    impersonated_brands = _detect_brand_impersonation(
+        req.url, req.pageTitle, registrable_domain
+    )
+    if impersonated_brands:
+        score += 35.0
         reasons.append(
-            f"ML classifier flagged URL lexical pattern ({ml_phish_prob * 100:.1f}% phishing probability)."
+            f"Brand-impersonation mismatch: references {', '.join(impersonated_brands)} on unverified domain '{registrable_domain or domain}'."
         )
+
+    # (b) High-risk TLD, raw IP, punycode xn--, or cross-origin form action
+    tld = domain.rsplit(".", 1)[-1] if "." in domain else ""
+    if tld in HIGH_RISK_TLDS:
+        score += 20.0
+        reasons.append(f"Domain uses high-risk abused TLD (.{tld}).")
+
+    if lexical_map["IsDomainIP"] == 1.0:
+        score += 25.0
+        reasons.append("URL uses a raw IPv4 address instead of a registered domain name.")
+
+    is_punycode = "xn--" in domain
+    if is_punycode:
+        score += 25.0
+        reasons.append("Domain contains punycode (xn--) homograph encoding.")
 
     if req.externalFormAction:
         score += 30.0
         reasons.append(
-            "Form submits credentials/data to an external domain (credential harvesting indicator)."
+            "Form submits credentials/data to an external cross-origin domain."
+        )
+
+    # (c) Phishing keyword-stuffed fake subdomains/hostnames (e.g., login-verify-...)
+    stuffed_keywords = _detect_keyword_stuffed_host(domain)
+    if stuffed_keywords:
+        score += 20.0
+        reasons.append(
+            f"Hostname stuffed with deceptive phishing keywords: {', '.join(stuffed_keywords[:5])}."
         )
 
     if req.hasPasswordField:
-        pwd_points = (
-            20.0 if (not lexical_map["IsHTTPS"] or req.externalFormAction) else 12.0
-        )
-        score += pwd_points
-        reasons.append("Password input field detected on an untrusted or unverified page.")
+        pwd_pts = 20.0 if (not lexical_map["IsHTTPS"] or req.externalFormAction) else 12.0
+        score += pwd_pts
+        reasons.append("Password input field detected on an unranked domain.")
 
     if req.hiddenIframes > 0:
         score += min(req.hiddenIframes * 10.0, 20.0)
@@ -440,43 +563,36 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
             f"Detected {req.urgencyHits} social-engineering urgency phrase(s) pressuring immediate action."
         )
 
-    if lexical_map["IsDomainIP"] == 1.0:
-        score += 25.0
-        reasons.append("URL uses a raw IPv4 address instead of a registered domain name.")
-
     if lexical_map["HasObfuscation"] == 1.0:
-        score += 15.0
+        score += 12.0
         reasons.append("URL contains percent-encoded character obfuscation.")
 
     if lexical_map["IsHTTPS"] == 0.0 and scheme in ("http", "file"):
-        score += 10.0
+        score += 8.0
         reasons.append(f"Insecure or local transport scheme detected ({scheme}://).")
-
-    lowered_url = req.url.lower()
-    matched_tokens = [tok for tok in SUSPICIOUS_URL_TOKENS if tok in lowered_url]
-    if matched_tokens:
-        score += 15.0
-        reasons.append(
-            f"Untrusted URL contains high-risk credential/brand keywords: {', '.join(matched_tokens[:4])}."
-        )
 
     risk_score = max(0, min(int(round(score)), 100))
     is_phishing = risk_score >= PHISHING_THRESHOLD
     threat_category = "PHISHING_URL_DOM" if is_phishing else "NONE"
 
     if not reasons:
-        reasons.append("No high-risk phishing or credential-harvesting indicators observed.")
+        reasons.append("No concrete phishing or brand-impersonation indicators observed.")
 
     indicators = {
         "ml_phishing_probability": round(ml_phish_prob, 4),
+        "registrableDomain": registrable_domain,
+        "trancoVerified": False,
         "hasPasswordField": req.hasPasswordField,
         "externalFormAction": req.externalFormAction,
         "hiddenIframes": req.hiddenIframes,
         "urgencyHits": req.urgencyHits,
         "isHTTPS": bool(lexical_map["IsHTTPS"]),
         "isDomainIP": bool(lexical_map["IsDomainIP"]),
+        "isPunycode": is_punycode,
+        "highRiskTld": tld if tld in HIGH_RISK_TLDS else None,
+        "impersonatedBrands": impersonated_brands,
+        "stuffedHostKeywords": stuffed_keywords,
         "hasObfuscation": bool(lexical_map["HasObfuscation"]),
-        "matchedUrlKeywords": matched_tokens,
         "reasons": reasons,
     }
 
@@ -497,12 +613,13 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
     return AnalyzeResponse(
         url=req.url,
         domain=domain,
+        registrable_domain=registrable_domain,
         risk_score=risk_score,
         is_phishing=is_phishing,
         threat_category=threat_category,
         ml_phishing_probability=round(ml_phish_prob, 4),
         model_used=model_used,
-        whitelisted=whitelisted,
+        whitelisted=False,
         mitre_id=mitre_id,
         mitre_technique=mitre_technique,
         reasons=reasons,
@@ -511,7 +628,11 @@ def score_request(req: AnalyzeRequest) -> AnalyzeResponse:
 
 
 def record_telemetry_event(event: TelemetryEventRequest) -> TelemetryEventResponse:
-    """Normalize, enrich with MITRE ATT&CK metadata, and persist a multi-vector alert."""
+    """Normalize, enrich with MITRE ATT&CK metadata, and persist a multi-vector alert.
+
+    Runs on ALL websites regardless of Tranco domain rank so ClickFix (T1204.002)
+    and GenAI DLP (T1567) threats are always logged.
+    """
     _, parsed_domain = extract_domain(event.url)
     domain = (event.domain or parsed_domain or "unknown").lower()
     mitre_id, mitre_technique = THREAT_MITRE_MAP[event.threat_category]
@@ -559,11 +680,11 @@ def record_telemetry_event(event: TelemetryEventRequest) -> TelemetryEventRespon
 
 
 app = FastAPI(
-    title="AI PhishGuard v2.0 Inference & Telemetry API",
-    version="2.0.0",
+    title="AI PhishGuard v2.1 Inference & Telemetry API",
+    version="2.1.0",
     description=(
-        "Multi-vector browser threat detection API covering ML phishing URL/DOM analysis, "
-        "ClickFix clipboard hijack defense, and GenAI DLP secret protection."
+        "Tranco Top-100K calibrated phishing detection API with brand-impersonation "
+        "heuristics, ClickFix clipboard hijack telemetry, and GenAI DLP telemetry."
     ),
 )
 
@@ -578,15 +699,17 @@ app.add_middleware(
 
 @app.get("/health")
 def health_check() -> dict[str, Any]:
-    """Return service readiness, version, and active defense engines."""
+    """Return service readiness, Tranco cache status, and active defense engines."""
     return {
         "status": "ok",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "active_engines": [
             "PHISHING_URL_DOM",
             "CLICKFIX_CLIPBOARD_HIJACK",
             "GENAI_DLP_SECRET_LEAK",
         ],
+        "tranco_source": ARTIFACTS["tranco_source"],
+        "tranco_domains_cached": len(ARTIFACTS["tranco_domains"]),
         "url_model_features": len(ARTIFACTS["url_features"]),
         "full_model_loaded": ARTIFACTS["full_model"] is not None,
         "full_model_features": len(ARTIFACTS["full_features"]),
@@ -596,7 +719,7 @@ def health_check() -> dict[str, Any]:
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze_url(payload: AnalyzeRequest) -> AnalyzeResponse:
-    """Analyze a URL and DOM signals for phishing and credential harvesting."""
+    """Analyze a URL and DOM signals for phishing and brand impersonation."""
     return score_request(payload)
 
 
